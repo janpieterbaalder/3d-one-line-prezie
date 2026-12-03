@@ -921,6 +921,43 @@ MODELS.kom = { name: 'Gelijmde kom (kintsugi)', group: 'zingeving', tilt: [26, -
   return P;
 } };
 
+// Opengeslagen laptop: een dunne onderkant met toetsenbord en touchpad, en een
+// scherm dat iets naar achteren helt (scharnieren aan de achterrand).
+MODELS.laptop = { name: 'Opengeslagen laptop', tilt: [22, -26], build() {
+  const P = new Pen(), bx = 1, bz = .66, y0 = -.6, y1 = -.52, ys = y1 + .003;
+  // onderkant: bovenvlak, ondervlak en de drie zichtbare hoekribben
+  P.add(rrect([0, y1, 0], X, Z, 2 * bx, 2 * bz, .07)); P.jump(rrect([0, y0, 0], X, Z, 2 * bx, 2 * bz, .07));
+  [[bx, bz], [-bx, bz], [bx, -bz]].forEach(([x, z]) => P.jump(seg([x - .02 * Math.sign(x), y1, z - .02 * Math.sign(z)], [x - .02 * Math.sign(x), y0, z - .02 * Math.sign(z)])));
+  P.jump(ell([0, ys, bz - .002], X, Z, .13, .035, 180, 360, 40));                  // duimgreep aan de voorrand
+  [.08, .3].forEach(z => P.jump(rrect([bx + .002, (y0 + y1) / 2, z], Z, Y, .12, .026, .012)));   // poortjes aan de zijkant
+  // toetsenbord: drie rijen toetsen en een rij met de spatiebalk
+  const kx = .86, gap = .035, kh = .1, row = (z, widths) => {
+    const tot = widths.reduce((s, w) => s + w, 0), unitW = (2 * kx - gap * (widths.length - 1)) / tot; let x = -kx;
+    widths.forEach(w => { const ww = w * unitW; P.jump(rrect([x + ww / 2, ys, z], X, Z, ww, kh, .016)); x += ww + gap; });
+  };
+  row(-.5, Array(10).fill(1)); row(-.365, Array(10).fill(1)); row(-.23, [1.4, 1, 1, 1, 1, 1, 1, 1, 1.6]); row(-.095, [1, 1, 5, 1, 1]);
+  P.jump(rrect([0, ys, .3], X, Z, .66, .36, .045));                                 // touchpad
+  // scharnieren: twee rolletjes aan de achterrand
+  const hz = -bz + .05, hy = y1 + .035, hr = .035;
+  [[-.78, -.5], [.5, .78]].forEach(([x0, x1]) => {
+    P.jump(arc([x0, hy, hz], Z, Y, hr, 90, 450)); P.add(seg([x0, hy + hr, hz], [x1, hy + hr, hz]));
+    P.add(arc([x1, hy, hz], Z, Y, hr, 90, 630)); P.add(seg([x1, hy - hr, hz], [x0, hy - hr, hz]));
+  });
+  // scherm: helt 14° naar achteren, met dikte, rand en een cameraatje bovenin
+  const v = rotX(Y, -14), n = rotX(Z, -14), W = 2 * bx - .04, H = 1.34, t = .045;
+  const L = (x, s, d) => add([x, hy, hz], add(mul(v, s), mul(n, d)));
+  const lc = d => L(0, .03 + H / 2, d);
+  P.jump(rrect(lc(t / 2), X, v, W, H, .07)); P.jump(rrect(lc(-t / 2), X, v, W, H, .07));
+  [[-1, 1], [1, 1], [1, -1]].forEach(([sx, sy]) => P.jump(seg(L(sx * (W / 2 - .02), .03 + H / 2 + sy * (H / 2 - .02), t / 2), L(sx * (W / 2 - .02), .03 + H / 2 + sy * (H / 2 - .02), -t / 2))));
+  const sc = L(0, .03 + H / 2 - .015, t / 2 + .003);
+  P.jump(rrect(sc, X, v, W - .16, H - .2, .025));                                    // beeldscherm in de rand
+  P.jump(arc(L(0, .03 + H - .05, t / 2 + .003), X, v, .016, 90, 450));               // cameraatje
+  // glans op het scherm
+  P.jump(seg(L(-.72, .03 + H * .62, t / 2 + .004), L(-.5, .03 + H * .86, t / 2 + .004)));
+  P.jump(seg(L(-.74, .03 + H * .48, t / 2 + .004), L(-.38, .03 + H * .88, t / 2 + .004)));
+  return P;
+} };
+
 
 function build(name, detail) {
   const key = name + ':' + detail;
