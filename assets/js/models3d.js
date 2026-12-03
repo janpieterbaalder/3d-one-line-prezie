@@ -958,6 +958,287 @@ MODELS.laptop = { name: 'Opengeslagen laptop', tilt: [22, -26], build() {
   return P;
 } };
 
+// ═══════════════════════════════════════════════════════════════════════
+// Zorg voor mensen met een verstandelijke beperking: concrete, tastbare
+// voorwerpen bij verlies, ethiek en zingeving, te begrijpen zonder veel woorden.
+// ═══════════════════════════════════════════════════════════════════════
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// lijn zonder de stukken die achter een vorm vallen (vooraanzicht, x/y)
+function clipOut(pts, tests) {
+  const runs = []; let cur = [], first = null;
+  pts.forEach((p, k) => {
+    if (tests.some(f => f(p))) { if (cur.length > 1) runs.push(cur); cur = []; }
+    else { if (!k) first = cur; cur.push(p); }
+  });
+  if (cur.length > 1) runs.push(cur);
+  if (runs.length > 1 && runs[0] === first && runs[runs.length - 1] === cur && len(sub(pts[0], pts[pts.length - 1])) < 1e-6) { const l = runs.pop(); runs[0] = [...l, ...first.slice(1)]; }
+  return runs;
+}
+const inEll = (c, rx, ry, rot) => { const cr = Math.cos((rot || 0) * D), sr = Math.sin((rot || 0) * D); return p => { const dx = p[0] - c[0], dy = p[1] - c[1], a = (dx * cr + dy * sr) / rx, b = (dy * cr - dx * sr) / ry; return a * a + b * b < 1; }; };
+// strook langs een lijn, in het vlak loodrecht op 'up'; breedte w of w(t)
+function band(pts, w, up) {
+  const n = pts.length - 1, A = [], B = [];
+  pts.forEach((p, k) => { const d = unit(sub(pts[Math.min(n, k + 1)], pts[Math.max(0, k - 1)])), s = mul(unit(cross(d, up || Z)), (typeof w === 'function' ? w(k / n) : w) / 2); A.push(add(p, s)); B.push(sub(p, s)); });
+  return [...A, ...B.reverse(), A[0]];
+}
+
+// Knuffelbeer: troost en houvast, ook bij rouw.
+MODELS.knuffel = { name: 'Knuffelbeer', group: 'verlies', tilt: [6, -20], build() {
+  const P = new Pen(), hc = [0, .5, 0], hr = .36, eo = .35, er = .13;
+  const th = Math.acos((eo * eo + hr * hr - er * er) / (2 * eo * hr)) / D, ph = 180 - Math.acos((eo * eo + er * er - hr * hr) / (2 * eo * er)) / D;
+  const eC = a => [eo * Math.cos(a * D), hc[1] + eo * Math.sin(a * D), 0];
+  // hoofd en oren als één omtrek
+  P.add(arc(hc, X, Y, hr, -90, 48 - th)); P.add(arc(eC(48), X, Y, er, 48 - ph, 48 + ph));
+  P.add(arc(hc, X, Y, hr, 48 + th, 132 - th)); P.add(arc(eC(132), X, Y, er, 132 - ph, 132 + ph));
+  P.add(arc(hc, X, Y, hr, 132 + th, 270));
+  const inHead = inEll(hc, hr, hr);
+  [48, 132].forEach(a => clipOut(arc(add(eC(a), [0, 0, .01]), X, Y, .068, 0, 360), [inHead]).forEach(r => P.jump(r)));
+  // snuit, neus, mond en ogen
+  const fz = .1;
+  P.jump(ell([0, .38, fz], X, Y, .16, .12, 90));
+  P.jump(ell([0, .44, fz + .02], X, Y, .055, .033, 90)); P.add(ell([0, .44, fz + .02], X, Y, .025, .014, 90));
+  P.jump(seg([0, .407, fz + .02], [0, .36, fz + .02])); P.add(bez([0, .36, fz + .02], [-.02, .32, fz + .02], [-.07, .32, fz + .02], [-.09, .36, fz + .02]));
+  P.jump(bez([0, .36, fz + .02], [.02, .32, fz + .02], [.07, .32, fz + .02], [.09, .36, fz + .02]));
+  [-1, 1].forEach(s => { P.jump(arc([s * .14, .58, fz], X, Y, .032, 90, 450)); P.add(arc([s * .14, .58, fz], X, Y, .013, 90, 450)); });
+  // lijf met de armen en voeten ervoor
+  const arms = [-1, 1].map(s => ({ s, c: [s * .43, -.16, .08], rx: .31, ry: .13, rot: -52 * s }));
+  const feet = [-1, 1].map(s => ({ s, c: [s * .27, -.86, .28], rx: .17, ry: .19 }));
+  const inArm = arms.map(a => inEll(a.c, a.rx, a.ry, a.rot)), inFoot = feet.map(f => inEll(f.c, f.rx, f.ry));
+  clipOut(ell([0, -.34, 0], X, Y, .47, .5, 90, 450, 260), [inHead, ...inArm, ...inFoot]).forEach(r => P.jump(r));
+  clipOut(ell([0, -.44, .1], X, Y, .25, .27, 90, 450, 140), inFoot).forEach(r => P.jump(r));             // buik
+  arms.forEach(a => {
+    const u = rotZ(X, a.rot), v = rotZ(Y, a.rot);
+    clipOut(ell(a.c, u, v, a.rx, a.ry, 90, 450, 140), [inHead]).forEach(r => P.jump(r));
+    P.jump(ell(add(add(a.c, mul(u, a.s * .19)), [0, 0, .01]), u, v, .085, .07, 90, 450, 60));           // pootkussen
+  });
+  feet.forEach(f => {
+    P.jump(bez([f.s * .42, -.56, 0], [f.s * .48, -.66, .08], [f.s * .47, -.78, .2], [f.s * .44, -.86, .28]));   // been naar voren
+    P.jump(ell(f.c, X, Y, f.rx, f.ry, 90, 450, 120)); P.jump(ell(add(f.c, [0, -.04, .01]), X, Y, .09, .085, 90, 450, 60));
+    [-1, 0, 1].forEach(k => P.jump(arc(add(f.c, [k * .07, .1 - Math.abs(k) * .015, .01]), X, Y, .027, 90, 450)));
+  });
+  // strikje
+  const bw = [0, .11, .2];
+  [-1, 1].forEach(s => { P.jump(bez(bw, add(bw, [s * .08, .13, .02]), add(bw, [s * .24, .12, 0]), add(bw, [s * .23, 0, 0]))); P.add(bez(add(bw, [s * .23, 0, 0]), add(bw, [s * .22, -.11, 0]), add(bw, [s * .08, -.08, .02]), bw)); });
+  P.jump(arc(bw, X, Y, .035, 90, 450));
+  [-1, 1].forEach(s => P.jump(bez(add(bw, [s * .02, -.03, 0]), add(bw, [s * .06, -.1, .01]), add(bw, [s * .05, -.17, .02]), add(bw, [s * .11, -.25, .02]))));
+  return P;
+} };
+
+// Herinneringsdoos: bij rouw tastbaar herinneren (een foto, een veertje).
+MODELS.herinneringsdoos = { name: 'Herinneringsdoos', group: 'verlies', tilt: [24, -24], build() {
+  const P = new Pen(), bx = .78, bz = .46, y0 = -.92, y1 = -.4, ym = (y0 + y1) / 2;
+  P.add(rrect([0, y1, 0], X, Z, 2 * bx, 2 * bz, .05)); P.jump(rrect([0, y0, 0], X, Z, 2 * bx, 2 * bz, .05));
+  [[bx, bz], [-bx, bz], [bx, -bz]].forEach(([x, z]) => P.jump(seg([x - .015 * Math.sign(x), y1, z - .015 * Math.sign(z)], [x - .015 * Math.sign(x), y0, z - .015 * Math.sign(z)])));
+  P.jump(rrect([0, y1, 0], X, Z, 2 * bx - .07, 2 * bz - .07, .03));                                     // wanddikte
+  // naamkaartje met een regel handschrift
+  P.jump(rrect([0, ym, bz + .004], X, Y, .66, .24, .04));
+  const hw = []; for (let k = 0; k <= 140; k++) { const t = k / 140, a = t * Math.PI * 14; hw.push([-.24 + .48 * t + .016 * Math.cos(a), ym + .024 * Math.sin(a) + .01 * Math.sin(t * 8), bz + .007]); } P.jump(hw);
+  // deksel staat open (scharnier aan de achterrand), met een hartje aan de binnenkant
+  const v = rotX(Y, -14), n = rotX(Z, -14), hg = [0, y1, -bz], dl = .11, Ld = (x, s, d) => add(hg, add([x, 0, 0], add(mul(v, s), mul(n, d))));
+  P.jump(rrect(Ld(0, bz, 0), X, v, 2 * bx + .03, 2 * bz + .03, .05)); P.jump(rrect(Ld(0, bz, dl), X, v, 2 * bx + .03, 2 * bz + .03, .05));
+  [[-1, 1], [1, 1], [1, -1]].forEach(([sx, sy]) => P.jump(seg(Ld(sx * bx, bz + sy * bz, 0), Ld(sx * bx, bz + sy * bz, dl))));
+  P.jump(rrect(Ld(0, bz, dl), X, v, 2 * bx - .04, 2 * bz - .04, .03));
+  const hp = (x, y) => Ld(x * .19, bz + .03 + y * .19, .02);
+  P.jump(bez(hp(0, -1), hp(-1.4, 0), hp(-.7, 1.1), hp(0, .45))); P.add(bez(hp(0, .45), hp(.7, 1.1), hp(1.4, 0), hp(0, -1)));
+  // inhoud: wat in de doos zit, valt achter de wand
+  const put = pts => clipOut(pts, [p => p[1] < y1 + .004]).forEach(r => P.jump(r));
+  const ft = p => add(rotY(rotX(p, -16), 12), [-.34, y0 + .04, -.16]), pw = .62, ph = 1.1;
+  put(rrect([0, ph / 2, 0], X, Y, pw, ph, .03).map(ft)); put(rrect([0, ph / 2 + .05, .003], X, Y, pw - .1, ph - .24, .02).map(ft));
+  put(ell([0, .86, .005], X, Y, .085, .1, -90).map(ft));                                                 // foto: hoofd en schouders
+  put([...bez([-.2, .58, .005], [-.19, .68, .005], [-.1, .7, .005], [-.04, .73, .005]), ...bez([-.04, .73, .005], [-.02, .71, .005], [.02, .71, .005], [.04, .73, .005]).slice(1), ...bez([.04, .73, .005], [.1, .7, .005], [.19, .68, .005], [.2, .58, .005]).slice(1)].map(ft));
+  const fb = [.34, y0 + .08, .1], fe = [.7, .36, -.12], fd = unit(sub(fe, fb)), fs = unit(cross(Z, fd)), fl = len(sub(fe, fb)), fp = (t, w) => add(fb, add(mul(fd, t * fl), mul(fs, w)));
+  put(seg(fp(0, 0), fp(1, 0)));                                                                          // veertje
+  put([...bez(fp(.32, 0), fp(.4, .13), fp(.85, .12), fp(1, 0)), ...bez(fp(1, 0), fp(.9, -.1), fp(.75, -.12), fp(.68, -.11)).slice(1), fp(.64, -.05), ...bez(fp(.62, -.12), fp(.5, -.13), fp(.38, -.1), fp(.32, 0))]);
+  return P;
+} };
+
+// Ballon: bij een afscheid samen iets loslaten.
+MODELS.ballon = { name: 'Ballon', group: 'verlies', tilt: [6, -20], build() {
+  const P = new Pen(), yc = .36, H = .64, R = .54;
+  const pr = t => { const q = t * Math.PI; return [R * Math.sin(q) * (1 - .15 * Math.cos(q)), yc - H * Math.cos(q) - .06 * Math.exp(-Math.pow(q / .45, 2))]; };
+  const mer = (a, up) => { const o = []; for (let k = 0; k <= 120; k++) { const [r, y] = pr(up ? k / 120 : 1 - k / 120); o.push(at(a, y, r)); } return o; };
+  P.add(mer(0, true)); P.add(mer(180, false));                                                          // omtrek
+  P.add(mer(122, true)); P.add(mer(58, false));                                                         // twee lijnen over de voorkant
+  const gl = []; for (let k = 0; k <= 30; k++) { const [r, y] = pr(.6 + .2 * k / 30); gl.push(at(150 - 14 * k / 30, y, r * 1.01)); } P.jump(gl);   // glans
+  // knoopje en een touwtje dat meewaait
+  const b = [0, yc - H - .06, 0];
+  P.jump(poly([b, [-.05, b[1] - .07, .01], [.05, b[1] - .07, -.01], b])); P.add(seg(b, [0, b[1] - .07, 0]));
+  const s = []; for (let k = 0; k <= 160; k++) { const t = k / 160; s.push([.12 * t + .07 * Math.sin(t * Math.PI * 3) * t, b[1] - .07 - .82 * t, .12 * t + .03 * Math.sin(t * Math.PI * 2)]); } P.add(s);
+  return P;
+} };
+
+// Bed met bedhekken: veiligheid of vrijheid? (vrijheidsbeperking)
+MODELS.bedhekken = { name: 'Bed met bedhekken', group: 'ethiek', tilt: [16, -34], build() {
+  const P = new Pen(), L = 1.05, W = .46, mt = -.28, fy = -.46, fl = -.92;
+  // matras op het onderstel, poten met wieltjes
+  P.add(rrect([0, mt, 0], X, Z, 2 * L, 2 * W, .08)); P.jump(rrect([0, fy, 0], X, Z, 2 * L, 2 * W, .08));
+  [[L, W], [-L, W], [L, -W]].forEach(([x, z]) => P.jump(seg([x - .023 * Math.sign(x), mt, z - .023 * Math.sign(z)], [x - .023 * Math.sign(x), fy, z - .023 * Math.sign(z)])));
+  [[1, 1], [-1, 1], [1, -1]].forEach(([sx, sz]) => { const x = sx * (L - .1), z = sz * (W - .06); P.jump(seg([x, fy, z], [x, fl + .12, z])); P.add(arc([x, fl + .06, z], X, Y, .06, 90, 450)); });
+  // hoofd- en voeteneinde
+  const end = (x, ytop) => {
+    const h = ytop - fy + .1, c = [x, ytop - h / 2, 0], o = [.05 * Math.sign(x), 0, 0];
+    P.jump(rrect(c, Z, Y, 2 * W + .12, h, .1)); P.jump(rrect(add(c, o), Z, Y, 2 * W + .12, h, .1));
+    [-1, 1].forEach(sz => { const p = [x, ytop - .03, sz * (W + .03)]; P.jump(seg(p, add(p, o))); });
+  };
+  end(-L - .04, .4); end(L + .04, .02);
+  // bedhekken aan beide kanten (hoofdeind), voor met spijlen
+  const rail = (z, spijlen) => {
+    const xa = -.8, xb = .3, yA = .18, yB = -.02;
+    P.jump(rod([xa, yA, z], [xb, yA, z], .04, Y)); P.jump(seg([xa, yB, z], [xb, yB, z]));
+    [xa, xb].forEach(x => P.jump(rod([x, fy, z], [x, yA, z], .035, X)));
+    if (spijlen) for (let k = 1; k < 4; k++) { const x = xa + (xb - xa) * k / 4; P.jump(seg([x, yB, z], [x, yA, z])); }
+  };
+  rail(W + .05, true); rail(-W - .05, false);
+  // kussen en omgeslagen deken
+  P.jump(rrect([-.74, mt + .06, 0], Z, X, .76, .4, .15));
+  P.jump(bez([-.3, mt + .005, -W + .04], [-.28, mt + .04, -W * .3], [-.32, mt + .04, W * .3], [-.3, mt + .005, W - .01])); P.add(seg([-.3, mt + .005, W - .01], [-.3, fy + .03, W + .003]));
+  return P;
+} };
+
+// Sleutelbos: een eigen sleutel, een eigen huis; en wie doet de deur op slot?
+MODELS.sleutelbos = { name: 'Sleutelbos', group: 'ethiek', tilt: [12, -24], build() {
+  const P = new Pen(), C = [-.05, .55, 0], Rr = .34, th = .022, under = [];
+  // iets dat aan de ring hangt: gat op de ring (hoek a), uitgewaaierd in richting phi
+  const hang = (a, phi) => {
+    const A = [C[0] + Rr * Math.cos(a * D), C[1] + Rr * Math.sin(a * D), 0], d = [Math.cos(phi * D), Math.sin(phi * D), 0], s = [-d[1], d[0], 0];
+    return { m: p => add(A, add(mul(d, p[0]), add(mul(s, p[1]), [0, 0, p[2]]))), loc: p => [dot(sub(p, A), d), dot(sub(p, A), s)] };
+  };
+  const plate = (o2, m) => { const f = poly(o2.map(([x, y]) => m([x, y, th]))), b = poly(o2.map(([x, y]) => m([x, y, -th]))); P.jump(f); P.add(seg(f[f.length - 1], b[b.length - 1])); P.add(b.slice().reverse()); };
+  const hole = (m, r) => P.jump(arc([0, 0, th], X, Y, r, 0, 360).map(m));
+  // sleutel: ronde kop met gat (gat in de oorsprong), steel en baard met tanden
+  const key = (h, Rb, ln, hw, teeth) => {
+    const cx = Rb - .08, ja = Math.asin(hw / Rb) / D, xe = cx + Rb + ln, o = [];
+    for (let a = -ja; a >= -360 + ja; a -= 6) o.push([cx + Rb * Math.cos(a * D), Rb * Math.sin(a * D)]);
+    o.push([cx + Rb * Math.cos(ja * D), hw], [xe - .03, hw], [xe, hw - .03], [xe, -hw]);
+    teeth.forEach(([dx, dep]) => o.push([xe - dx, -hw - dep]));
+    o.push([cx + Rb * Math.cos(ja * D), -hw]);
+    plate(o, h.m); hole(h.m, .05);
+    P.jump(seg(h.m([cx + Rb + .05, 0, th + .002]), h.m([xe - .07, 0, th + .002])));                     // groef
+    under.push(p => { const [x, y] = h.loc(p); return y < 0 && (x - cx) ** 2 + y * y < Rb * Rb && x * x + y * y > .0025; });
+  };
+  key(hang(-140, -128), .2, .62, .055, [[0, .13], [.05, .13], [.08, .07], [.12, .07], [.15, .14], [.2, .14], [.23, .08], [.28, .11], [.31, .11], [.34, 0]]);
+  key(hang(-90, -92), .16, .5, .045, [[0, .09], [.04, .12], [.08, .06], [.12, .1], [.16, .05], [.2, .1], [.24, .04], [.27, 0]]);
+  // label met een huisje
+  const tg = hang(-40, -50);
+  P.jump(rrect([.21, 0, th], X, Y, .56, .36, .08).map(tg.m)); P.add(seg(tg.m([.21, -.18, th]), tg.m([.21, -.18, -th]))); P.add(rrect([.21, 0, -th], X, Y, .56, .36, .08).map(tg.m));
+  hole(tg.m, .04);
+  const hs = pts => P.jump(poly(pts.map(([hx, hy]) => tg.m([.27 - hy, hx, th + .002]))));
+  hs([[-.09, -.09], [.09, -.09], [.09, .03], [0, .11], [-.09, .03], [-.09, -.09]]); hs([[-.025, -.09], [-.025, -.02], [.025, -.02], [.025, -.09]]);
+  under.push(p => { const [x, y] = tg.loc(p); return y < 0 && Math.abs(x - .21) < .28 && Math.abs(y) < .18 && x * x + y * y > .0016; });
+  // sleutelring (twee windingen): door de gaatjes, aan één kant onder de sleutel langs
+  [[0, 0], [.014, .006]].forEach(([dz, dr]) => clipOut(arc([C[0], C[1], dz], X, Y, Rr + dr, -90, 270), under).forEach(r => P.jump(r)));
+  return P;
+} };
+
+// Weekdoos voor medicijnen: medicatie, toestemming en eigen regie.
+MODELS.medicijnen = { name: 'Medicijndoos voor de week', group: 'ethiek', tilt: [32, -22], build() {
+  const P = new Pen(), n = 7, cw = .28, Wt = n * cw, x0 = -Wt / 2, zd = .27, y0 = -.32, y1 = 0, yl = y1 + .015, dp = 2 * zd - .03, open = 3;
+  P.add(rrect([0, y1, 0], X, Z, Wt, 2 * zd, .05)); P.jump(rrect([0, y0, 0], X, Z, Wt, 2 * zd, .05));
+  [[Wt / 2, zd], [-Wt / 2, zd], [Wt / 2, -zd]].forEach(([x, z]) => P.jump(seg([x - .015 * Math.sign(x), y1, z - .015 * Math.sign(z)], [x - .015 * Math.sign(x), y0, z - .015 * Math.sign(z)])));
+  // dagletters op de voorkant (maandag t/m zondag)
+  const LT = { M: [[-1, -1], [-1, 1], [0, -.2], [1, 1], [1, -1]], W: [[-1, 1], [-.5, -1], [0, .4], [.5, -1], [1, 1]], V: [[-1, 1], [0, -1], [1, 1]], Z: [[-1, 1], [1, 1], [-1, -1], [1, -1]],
+    D: [[-.8, -1], [-.8, 1], ...Array.from({ length: 13 }, (_, k) => { const a = (90 - k * 15) * D; return [-.8 + 1.6 * Math.cos(a), Math.sin(a)]; }).slice(1)] };
+  'MDWDVZZ'.split('').forEach((ch, k) => {
+    const cx = x0 + (k + .5) * cw, ym = (y0 + y1) / 2 - .01;
+    P.jump(poly(LT[ch].map(([x, y]) => [cx + x * .05, ym + y * .075, zd + .004])));
+    if (k) P.jump(seg([x0 + k * cw, y1 - .01, zd + .002], [x0 + k * cw, y0 + .03, zd + .002]));       // groefje tussen de vakjes
+    if (k !== open) { P.jump(rrect([cx, yl, 0], X, Z, cw - .035, dp, .04)); P.add(arc([cx, yl, dp / 2], X, Z, .045, 180, 0)); return; }
+    // dit vakje staat open: deksel omhoog, de pillen liggen ervoor klaar
+    const hg = [cx, yl, -dp / 2], v = rotX(Z, -105);
+    P.jump(rrect(add(hg, mul(v, dp / 2)), X, v, cw - .035, dp, .04)); P.add(arc(add(hg, mul(v, dp)), X, v, .045, 180, 0));
+    P.jump(rrect([cx, y1 + .003, 0], X, Z, cw - .07, 2 * zd - .07, .03));
+    const tb = [cx - .08, y0, zd + .26];
+    P.jump(ell(tb, X, Z, .065, .065, 90)); P.add(ell(add(tb, [0, .03, 0]), X, Z, .065, .065, 90)); P.jump(seg(add(tb, [-.055, .031, 0]), add(tb, [.055, .031, 0])));
+    const ca = [cx + .08, y0 + .035, zd + .36], cb = [cx + .22, y0 + .035, zd + .2], cd = unit(sub(cb, ca)), cs = unit(cross(cd, Y)), cm = lerp3(ca, cb, .5);
+    P.jump(rod(ca, cb, .06, cs)); P.jump(seg(add(cm, mul(cs, .03)), sub(cm, mul(cs, .03))));
+  });
+  return P;
+} };
+
+// Dagritmebord met picto's: houvast en voorspelbaarheid door de dag heen.
+MODELS.dagritme = { name: 'Dagritmebord met picto\'s', group: 'zingeving', tilt: [6, -22], build() {
+  const P = new Pen(), W = 2.1, H = .82, yc = -.2, t = .03, yT = yc + H / 2;
+  P.add(arc([0, .64, .02], X, Y, .035, 90, 450));                                                       // spijker
+  P.jump(poly([[-.7, yT, t], [0, .62, .01], [.7, yT, t]]));                                              // touwtje
+  P.jump(rrect([0, yc, t], X, Y, W, H, .06)); P.jump(rrect([0, yc, -t], X, Y, W, H, .06));
+  [[-1, 1], [1, 1], [1, -1]].forEach(([sx, sy]) => P.jump(seg([sx * (W / 2 - .018), yc + sy * (H / 2 - .018), t], [sx * (W / 2 - .018), yc + sy * (H / 2 - .018), -t])));
+  // vier kaartjes: opstaan, ontbijt, eten, slapen
+  const cy = yc - .05, z = t + .012, cs = [-.75, -.25, .25, .75], q = (i, x, y) => [cs[i] + x, cy + y, z + .003];
+  cs.forEach(cx => P.jump(rrect([cx, cy, z], X, Y, .42, .52, .05)));
+  P.jump(arc(q(0, 0, 0), X, Y, .085, 90, 450));                                                          // zon
+  for (let k = 0; k < 8; k++) { const a = k * 45 * D; P.jump(seg(q(0, .125 * Math.cos(a), .125 * Math.sin(a)), q(0, .175 * Math.cos(a), .175 * Math.sin(a)))); }
+  P.jump(bez(q(1, -.1, .07), q(1, -.1, -.03), q(1, -.07, -.08), q(1, 0, -.08))); P.add(bez(q(1, 0, -.08), q(1, .07, -.08), q(1, .1, -.03), q(1, .1, .07))); P.add(seg(q(1, .1, .07), q(1, -.1, .07)));   // kopje
+  P.jump(arc(q(1, .105, -.005), X, Y, .042, 80, -80)); P.jump(seg(q(1, -.15, -.11), q(1, .15, -.11)));
+  P.jump(bez(q(1, -.03, .1), q(1, -.06, .14), q(1, 0, .17), q(1, -.03, .21))); P.jump(bez(q(1, .04, .1), q(1, .01, .14), q(1, .07, .17), q(1, .04, .21)));
+  P.jump(arc(q(2, 0, 0), X, Y, .11, 90, 450)); P.jump(arc(q(2, 0, 0), X, Y, .07, 90, 450));               // bord met vork en mes
+  P.jump(poly([q(2, -.165, -.14), q(2, -.165, .04), q(2, -.195, .06), q(2, -.195, .14)])); P.jump(seg(q(2, -.165, .04), q(2, -.165, .14))); P.jump(poly([q(2, -.165, .04), q(2, -.135, .06), q(2, -.135, .14)]));
+  P.jump(poly([q(2, .165, -.14), q(2, .165, .14), q(2, .195, .07), q(2, .195, -.02), q(2, .165, -.02)]));
+  const ix = .07, E = [.12 * Math.cos(50 * D), .12 * Math.sin(50 * D)], ri = Math.hypot(E[0] - ix, E[1]), ia = Math.atan2(E[1], E[0] - ix) / D;   // maan en sterretje
+  P.jump(arc(q(3, -.02, 0), X, Y, .12, 50, 310)); P.add(arc(q(3, -.02 + ix, 0), X, Y, ri, 360 - ia, ia));
+  P.jump(seg(q(3, .07, .12), q(3, .13, .12))); P.jump(seg(q(3, .1, .09), q(3, .1, .15)));
+  // pijltje: hier zijn we nu
+  P.jump(seg(q(1, 0, .42), q(1, 0, .31))); P.jump(poly([q(1, -.05, .36), q(1, 0, .3), q(1, .05, .36)]));
+  return P;
+} };
+
+// Bubbelzuil uit de snoezelruimte: beleven met je zintuigen, rust en verwondering.
+MODELS.bubbelzuil = { name: 'Bubbelzuil (snoezelen)', group: 'zingeving', tilt: [12, -20], build() {
+  const P = new Pen(), Rn = rnd(12), R = .25, Rb = .38, yb = -1, y0 = -.72, y1 = .86, yt = .98;
+  P.add(ring(yb, Rb, 90)); P.jump(ring(y0, Rb, 90)); [0, 180].forEach(a => P.jump(seg(at(a, yb, Rb), at(a, y0, Rb))));   // voet
+  P.jump(arc(at(90, (yb + y0) / 2, Rb + .004), X, Y, .035, 90, 450));                                   // knopje
+  P.jump(ring(y0, R, 90)); P.jump(ring(y1, R, 90)); [0, 180].forEach(a => P.jump(seg(at(a, y0, R), at(a, y1, R))));   // buis
+  P.jump(ring(y1, R + .04, 90)); P.jump(ring(yt, R + .04, 90)); [0, 180].forEach(a => P.jump(seg(at(a, y1, R + .04), at(a, yt, R + .04))));
+  P.jump(ell([0, yt, 0], X, Y, R + .04, .07, 0, 180));                                                  // deksel
+  P.jump(seg(at(122, -.45, R + .004), at(122, .6, R + .004)));                                           // glans
+  // een visje en bellen die opstijgen
+  const f = [-.07, .16, .1];
+  P.jump(ell(f, X, Y, .085, .045, 0)); P.add(poly([add(f, [.085, 0, 0]), add(f, [.14, .045, 0]), add(f, [.14, -.045, 0]), add(f, [.085, 0, 0])]));
+  P.jump(arc(add(f, [-.045, .01, .002]), X, Y, .01, 90, 450));
+  for (let k = 0; k < 13; k++) {
+    const r = .022 + .028 * Rn() + .02 * k / 12, y = y0 + .1 + k * (y1 - y0 - .2) / 12, x = Math.max(-R + r + .03, Math.min(R - r - .03, .09 * Math.sin(k * 1.4 + 1) + (Rn() - .5) * .06));
+    if (Math.hypot(x - f[0] - .03, y - f[1]) < .12 + r) continue;
+    P.jump(arc([x, y, .05 * Math.cos(k * 1.1)], X, Y, r, 90, 450));
+  }
+  return P;
+} };
+
+// Trommel (djembe): samen muziek maken, ritme en meedoen.
+MODELS.djembe = { name: 'Trommel (djembe)', group: 'zingeving', tilt: [18, -22], build() {
+  const P = new Pen(), yb = -1, yt = .62, sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const r = y => { const t = (y - yb) / (yt - yb); return .2 + .15 * Math.exp(-Math.pow(t / .18, 2)) + .34 * sm((t - .38) / .5) - .04 * sm((t - .85) / .15); };
+  const yA = yt - .07, yB = .04, nz = 14;
+  // vel met een rand, touwen in een zigzag en een ring halverwege
+  P.add(ring(yt, r(yt), 90)); P.add(seg(at(90, yt, r(yt)), at(90, yA, r(yA) + .015))); P.add(ring(yA, r(yA) + .015, 90));
+  const zz = [];
+  for (let k = 0; k < nz * 2; k++) for (let j = k ? 1 : 0; j <= 10; j++) { const u = j / 10, ya = k % 2 ? yB : yA, yz = k % 2 ? yA : yB, y = ya + (yz - ya) * u; zz.push(at(90 + (k + u) * 180 / nz, y, r(y) + .015)); }
+  P.add(zz); P.jump(ring(yB, r(yB) + .015, 90));
+  // voet
+  const mer = a => { const o = []; for (let k = 0; k <= 60; k++) { const y = yB - (yB - yb) * k / 60; o.push(at(a, y, r(y))); } return o; };
+  [0, 60, 120, 180].forEach(a => P.jump(mer(a)));
+  P.jump(ring(-.38, r(-.38) + .005, 90)); P.jump(ring(yb + .07, r(yb + .07) + .005, 90)); P.jump(ring(yb, r(yb), 90));
+  return P;
+} };
+
+// Gieter: dagbesteding in de tuin; ergens voor zorgen, ertoe doen.
+MODELS.gieter = { name: 'Gieter', group: 'zingeving', tilt: [14, -18], build() {
+  const P = new Pen(), cx = -.34, yb = -1, yt = -.2, rb = .42, rt = .37, rr = y => rb + (rt - rb) * (y - yb) / (yt - yb), A = (a, y) => add([cx, 0, 0], at(a, y, rr(y)));
+  P.add(arc([cx, yb, 0], X, Z, rb, 90, 450)); P.jump(arc([cx, yb + .08, 0], X, Z, rr(yb + .08) + .006, 90, 450)); P.jump(arc([cx, yt, 0], X, Z, rt, 90, 450));
+  [0, 180].forEach(a => P.jump(seg(A(a, yb), A(a, yt))));
+  P.jump(ell([cx - .06, yt + .05, -.05], X, Z, .17, .13, 90)); P.jump(ell([cx - .06, yt, -.05], X, Z, .19, .15, 90));   // vulopening
+  P.jump(band(bez([cx - .3, yt + .01, 0], [cx - .34, yt + .72, 0], [cx + .26, yt + .72, 0], [cx + .3, yt + .01, 0]), .07, Z));   // handvat
+  // tuit met sproeikop
+  const S = [cx + rr(-.78) - .03, -.78, 0], T = [.86, .14, 0], tp = bez(S, add(S, [.3, .22, 0]), sub(T, [.26, .26, 0]), T);
+  P.jump(band(tp, t => .13 - .08 * t, Z));
+  const d = unit(sub(T, tp[tp.length - 4])), q = unit(cross(d, Z)), rc = add(T, mul(d, .07)), rf = add(rc, mul(d, .03));
+  P.jump(seg(add(T, mul(q, .025)), add(rc, mul(q, .11)))); P.add(ell(rc, q, Z, .11, .11, 0)); P.add(seg(add(rc, mul(q, .11)), add(rf, mul(q, .11)))); P.add(ell(rf, q, Z, .11, .11, 0));
+  P.jump(seg(add(T, mul(q, -.025)), add(rc, mul(q, -.11))));
+  [[0, 0], [.055, 0], [-.055, 0], [0, .055], [0, -.055]].forEach(([a, b]) => P.jump(arc(add(rf, add(mul(q, a), mul(Z, b))), q, Z, .014, 0, 360)));
+  // druppels
+  const drop = (c, s) => { const tp2 = add(c, [0, 1.25 * s, 0]); P.jump(bez(tp2, add(c, [.55 * s, .15 * s, 0]), add(c, [.8 * s, -.9 * s, 0]), add(c, [0, -.9 * s, 0]))); P.add(bez(add(c, [0, -.9 * s, 0]), add(c, [-.8 * s, -.9 * s, 0]), add(c, [-.55 * s, .15 * s, 0]), tp2)); };
+  [[.2, -.18, .04], [.32, -.38, .035], [.12, -.48, .04], [.26, -.66, .035]].forEach(([x, y, s]) => drop(add(rf, [x, y, 0]), s));
+  return P;
+} };
+
 
 function build(name, detail) {
   const key = name + ':' + detail;
